@@ -8,7 +8,7 @@ _target_: diffusion_policy.workspace.train_diffusion_unet_image_workspace.TrainD
 task_name: ${task.name}
 shape_meta: ${task.shape_meta}
 exp_name: "default"
-
+use_wandb: False
 horizon: 16
 n_obs_steps: 2
 n_action_steps: 8

@@ -1,0 +1,40 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Train pusht",
+            "type": "python",
+            "python": "/root/anaconda3/envs/robodiff/bin/python",
+            "request": "launch",
+            "program": "${workspaceFolder}/train.py",
+            "console": "integratedTerminal",
+            "args": [
+                "--config-dir=.",
+                "--config-name=image_pusht_diffusion_policy_cnn.yaml",
+                "training.seed=42",
+                "training.device=cuda:0",
+                "hydra.run.dir=data/outputs/${now:%Y.%m.%d}/${now:%H.%M.%S}_${name}_${task_name}"
+            ],
+            "cwd": "${workspaceFolder}",
+            "env": {
+                "PYTHONUNBUFFERED": "1"
+            }
+        },
+        {
+            "name": "Train real_pusht",
+            "type": "python",
+            "python": "/root/anaconda3/envs/robodiff/bin/python",
+            "request": "launch",
+            "program": "${workspaceFolder}/train.py",
+            "console": "integratedTerminal",
+            "args": [
+                "--config-name=train_diffusion_unet_real_image_workspace",
+                "task.dataset_path=data/pusht_real/real_pusht_20230105/"
+            ],
+            "cwd": "${workspaceFolder}",
+            "env": {
+                "PYTHONUNBUFFERED": "1"
+            }
+        }
+    ]
+}
