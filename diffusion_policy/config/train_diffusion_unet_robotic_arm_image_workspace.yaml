@@ -146,7 +146,7 @@ hydra:
   job:
     override_dirname: ${name}
   run:
-    dir: data/outputs/realpusht
+    dir: data/outputs/robotic_arm
   sweep:
-    dir: data/outputs/realpusht
+    dir: data/outputs/robotic_arm
     subdir: ${hydra.job.num}
