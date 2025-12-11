@@ -1,0 +1,273 @@
+import os
+import re
+import ast
+import pandas as pd
+import pickle
+
+
+
+class DataParser(object):
+    def __init__(self, data_dir, volunteer_info_path):
+        self.data_dir = data_dir
+        self.datas = []
+        self.parsed_seqs = []
+        self.volunteer_info_path = volunteer_info_path
+        self.init_datas()
+    
+        self.condition_cols = [  
+                            # 'time_diff_ms', 
+                            # 肩部动作
+                            # 'S_Int_exterrot', 'S_Flex_Ext', 'S_Abdu_Addu',
+                            # 志愿者信息
+                            # 'Age', 'Hight', 
+                            # 'Right_upper_arm_length', 'Right_forearm_length', 'Right_palm_length', 'Total_right_arm_length',
+                            # 动作类型
+                            'motion_one_hot_0', 'motion_one_hot_1', 'motion_one_hot_2', 'motion_one_hot_3',
+                        ]
+
+        self.generated_cols = [  # 基本加速度信息
+                            'AccelerationX', 'AccelerationY', 'AccelerationZ',
+                            'AngularVelocityX', 'AngularVelocityY', 'AngularVelocityZ',
+                            'EulerAnglesX', 'EulerAnglesY', 'EulerAnglesZ', 'Quaternion1',
+                            'Quaternion2', 'Quaternion3', 'Quaternion4',
+                            'pitch', 'yaw', 
+                            # 肘关节
+                            'Elbow', 'Radioulnar',
+                            # 指关节
+                            'Thumb_Proximal','Thumb_Intermediate', 'Thumb_Distal', 'Index_Proximal',
+                            'Index_Intermediate', 'Index_Distal', 'Middle_Proximal',
+                            'Middle_Intermediate', 'Middle_Distal', 'Ring_Proximal',
+                            'Ring_Intermediate', 'Ring_Distal', 'Pinky_Proximal',
+                            'Pinky_Intermediate', 'Pinky_Distal',
+                            'I_Mangle', 'M_Rangle', 'R_Langle', 'T_Iangle',
+                        ]
+
+    def init_datas(self):
+        for root, dirs, files in os.walk(self.data_dir):
+            if len(files) > 0:
+                motion = root.split("/")[-3]
+                # seq_index_str = root.split("/")[-1]
+                # if "x" in seq_index_str:
+                #     # print(f'invalid seq_index_str in root {root}')
+                #     continue
+
+                # seq_indx = int(root.split("/")[-1].strip("_y"))
+                # volunteer = root.split("/")[-2]
+                # motion = root.split("/")[-3]
+                # volunteer_indx = int(re.search(r"\d+", volunteer).group())
+
+                # assert 'imuData.csv' in files and 'socketData.csv' in files
+                if not ("imuData.xlsx" in files and "socketData.xlsx" in files):
+                    print(f"invalid root={root}")
+                    continue
+
+                imu_data_path = os.path.abspath(os.path.join(root, "imuData.xlsx"))
+                socket_data_path = os.path.abspath(os.path.join(root, "socketData.xlsx"))
+                # imu_data_path = (os.path.join(root, "imuData.xlsx")).replace("\\", "/")
+                # socket_data_path = (os.path.join(root, "socketData.xlsx")).replace("\\", "/")
+
+                self.datas.append(
+                    {
+                        "motion": motion,
+                        # "volunteer": volunteer,
+                        # "seq_indx": seq_indx,
+                        # "volunteer_indx": volunteer_indx,
+                        "imu_data_path": imu_data_path,
+                        "socket_data_path": socket_data_path,
+                        "img_path": root,
+                    }
+                )
+
+    def parse_datas(self):
+        def _merge_imu_and_socket(imu_data_path, sockt_data_path, img_path):
+            imu = pd.read_excel(imu_data_path)
+            socket = pd.read_excel(sockt_data_path)
+            imu["time"] = imu["time"].str.strip()
+            socket["time"] = socket["time"].str.strip()
+            imu["time"] = pd.to_datetime(imu["time"], format="%Y/%m/%d-%H:%M:%S.%f")
+            socket["time"] = pd.to_datetime(socket["time"], format="%Y/%m/%d-%H:%M:%S.%f")
+            imu = imu.drop_duplicates(subset=["time", "collection_time"], keep="first")
+            socket = socket.drop_duplicates(subset=["time"], keep="first")
+
+            print("IMU 1 cnt: ", sum(imu["IMU"] == 1), "IMU 2 cnt: ", sum(imu["IMU"] == 2))
+            if (sum(imu["IMU"] == 1) > sum(imu["IMU"] == 2)):
+                rows_to_drop = imu[imu["IMU"] == 2].index
+                imu = imu.drop(rows_to_drop)
+            else:
+                rows_to_drop = imu[imu["IMU"] == 1].index
+                imu = imu.drop(rows_to_drop)
+
+            imu.columns = imu.columns.str.replace(" ", "", regex=False)
+            # imu = _split_col(imu, "Acceleration")
+            # imu = _split_col(imu, "Angularvelocity")
+            # imu = _split_col(imu, "Eulerangle")
+            # imu = _split_col(imu, "quaternion", 4)
+
+            # 获取时间列的最小值和最大值
+            imu_start_time = imu['time'].min()
+            imu_end_time = imu['time'].max()
+            socket_start_time = socket['time'].min()
+            socket_end_time = socket['time'].max()
+            start_time = max(imu_start_time, socket_start_time)
+            end_time = min(imu_end_time, socket_end_time)
+
+            # 生成完整的时间序列
+            all_dates = pd.date_range(start=start_time, end=end_time, freq='10ms')
+
+            imu = imu.set_index("time")
+            imu = imu.reindex(all_dates)
+            # imu['time'] = imu['time'].interpolate(method='linear')
+
+            imu = imu.interpolate(method='linear')
+
+            # imu = imu.set_index("time")
+            socket = socket.set_index("time")
+
+            imu = imu.drop(columns=["collection_time"], errors="ignore")
+            # socket = socket.drop(columns=["pitch", "yaw"], errors="ignore")
+            imu_cp = imu.copy()
+            socket_reidx = socket.reindex(imu_cp.index, method="nearest", tolerance="10ms")
+            imu_cp = imu_cp.join(
+                socket_reidx, how="left"
+            )  # 左连接，保留 a.csv 所有行
+            merged_df = imu_cp.reset_index()
+            print(merged_df.columns)
+            return merged_df
+
+        def _get_row_by_id(df, target_id):
+            result = df[df["ID"] == target_id]
+            if result.empty:
+                print(f"can not find id={target_id}")
+                return pd.DataFrame()
+            return result
+
+        def _split_col(df, col_name, dims=3):
+            def _str_to_list_str(s):
+                try:
+                    return s.replace('  ', ', ').replace(' ', ',').replace('[,', '[').replace(',]', ']').replace(',,', ',').replace(',,', ',').replace(',,', ',').replace(',,', ',').replace(',,', ',').replace(',,', ',').replace(',,', ',')
+                except ValueError as e:
+                    print(f"Error converting string to list: {e}")
+                    return None
+            
+            if dims == 3:
+                df[[f"{col_name}_x", f"{col_name}_y", f"{col_name}_z"]] = pd.DataFrame(
+                    df[f"{col_name}"].apply(ast.literal_eval).tolist(), index=df.index
+                )
+            elif dims == 4:
+                df[
+                    [f"{col_name}_x", f"{col_name}_y", f"{col_name}_z", f"{col_name}_w"]
+                ] = pd.DataFrame(
+                    df[f"{col_name}"].apply(_str_to_list_str).apply(ast.literal_eval).tolist(), index=df.index
+                )
+            else:
+                raise RuntimeError(f"invalid dims={dims}")
+            df = df.drop(f"{col_name}", axis=1)
+            return df
+
+
+        def _pad_or_truncate_df(df, target_length=450):
+            current_length = len(df)
+            
+            if current_length > target_length:
+                return df.iloc[:target_length].copy()
+            elif current_length < target_length:
+                rows_to_add = target_length - current_length
+                last_row = df.iloc[[-1]]  # 使用iloc[[-1]]保持DataFrame结构
+                additional_rows = pd.concat([last_row] * rows_to_add, ignore_index=True)
+                return pd.concat([df, additional_rows], ignore_index=True)
+            else:
+                return df.copy()
+
+        # volunteer_df = pd.read_csv(self.volunteer_info_path)
+        max_len = 0
+        for i, data in enumerate(self.datas):
+            merged_df_reset = _merge_imu_and_socket(
+                data["imu_data_path"], data["socket_data_path"], data["img_path"]
+            )
+            # volunteer_info = _get_row_by_id(volunteer_df, data["volunteer_indx"])
+            # # self.datas[i]['merged_df_reset'] = merged_df_reset
+
+            # # 将 a 广播（重复）到 b 的行数
+            # volunteer_broadcasted = volunteer_info.loc[
+            #     volunteer_info.index.repeat(len(merged_df_reset))
+            # ].reset_index(drop=True)
+            # volunteer_broadcasted.index = merged_df_reset.index  # 对齐索引
+
+            # # 横向拼接（扩展列）
+            # merged_df_reset = pd.concat(
+            #     [merged_df_reset, volunteer_broadcasted], axis=1
+            # )
+
+            merged_df_reset["motion"] = data["motion"]
+            # merged_df_reset["volunteer"] = data["volunteer"]
+            # merged_df_reset["seq_indx"] = data["seq_indx"]
+            # merged_df_reset["volunteer_indx"] = data["volunteer_indx"]
+
+            merged_df_reset.columns = merged_df_reset.columns.str.replace(" ", "", regex=False)
+            merged_df_reset.columns = merged_df_reset.columns.str.replace("/", "_", regex=False)
+            merged_df_reset.columns = merged_df_reset.columns.str.replace("-", "_", regex=False)
+
+            # merged_df_reset = _split_col(merged_df_reset, "Acceleration")
+            # merged_df_reset = _split_col(merged_df_reset, "Angularvelocity")
+            # merged_df_reset = _split_col(merged_df_reset, "Eulerangle")
+            # merged_df_reset = _split_col(merged_df_reset, "quaternion", 4)
+
+            # merged_df_reset['time_diff'] = merged_df_reset['time'].diff()
+            # merged_df_reset['time_diff_ms'] = merged_df_reset['time_diff'].dt.total_seconds() * 1000
+            # merged_df_reset['time_diff_ms'] = merged_df_reset['time_diff_ms'].fillna(0).astype(int)
+
+            # one_hot = pd.get_dummies(merged_df_reset['motion'], prefix='motion').astype(int)
+            # merged_df_reset = pd.concat([merged_df_reset, one_hot], axis=1)
+
+            categories = ['opposition_t_i', 'opposition_t_m', 'pick_up_a_mark_pen', 'pick_up_a_tennis_ball']
+            num_classes = 4
+            merged_df_reset['motion_one_hot_0'] = 0
+            merged_df_reset['motion_one_hot_1'] = 0
+            merged_df_reset['motion_one_hot_2'] = 0
+            merged_df_reset['motion_one_hot_3'] = 0
+            category_to_idx = {cat: idx for idx, cat in enumerate(categories)}
+
+            def _set_onehot(row):
+                motion = row['motion']
+                vec = [0] * num_classes
+                idx = category_to_idx.get(motion)
+                if idx is not None:
+                    vec[idx] = 1
+                return pd.Series(vec, index=['motion_one_hot_0', 'motion_one_hot_1', 'motion_one_hot_2', 'motion_one_hot_3'])
+
+            one_hot_cols = merged_df_reset.apply(_set_onehot, axis=1)
+            merged_df_reset[['motion_one_hot_0', 'motion_one_hot_1', 'motion_one_hot_2', 'motion_one_hot_3']] = one_hot_cols
+
+            merged_df_reset = merged_df_reset.apply(pd.to_numeric, errors='coerce').astype('float64')
+
+            merged_df_reset_ = merged_df_reset.interpolate(method='linear')
+            # print(merged_df_reset_ - merged_df_reset_)
+            merged_df_reset = merged_df_reset_.ffill()
+            merged_df_reset = merged_df_reset.bfill()
+
+            merged_df_reset = _pad_or_truncate_df(merged_df_reset)
+            self.parsed_seqs.append((merged_df_reset[self.condition_cols], merged_df_reset[self.generated_cols], data["img_path"]))
+
+
+    def dump(self, pkl_path):
+        self.parsed_seqs[0][1]["AccelerationX"]
+        with open(pkl_path, 'wb') as f:
+            pickle.dump(self.parsed_seqs, f)
+
+    def print_datas(self):
+        print(self.datas[10])
+        print(f"len(self.datas)={len(self.datas)}")
+
+
+if __name__ == "__main__":
+    # imu = pd.read_excel("arm_data/imuData.xlsx")
+    # NI = pd.read_excel("arm_data/NIData.xlsx")
+    # socket = pd.read_excel("arm_data/socketData.xlsx")
+    # imu
+
+
+    data_parser = DataParser(
+        "/mnt/d/Prj/Ubuntu/AI/galaxy/diffusion_policy/data/HumanMotionData_processed", "./VolunteersInformationx.csv"
+    )
+    data_parser.parse_datas()
+    data_parser.dump('dataframes_list.pkl')
