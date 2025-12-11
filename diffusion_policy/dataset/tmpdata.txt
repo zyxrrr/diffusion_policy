@@ -1,0 +1,62 @@
+        assert os.path.isdir(pickle_path)
+        # Load the data from the pickle file
+        with open(pickle_path, 'rb') as f:
+            data_list = pickle.load(f)
+
+        # Split the dataset into training and testing sets
+        train_data, test_data = train_test_split(data_list, test_size=test_size, random_state=random_state)
+        self.train_data = train_data
+        self.test_data = test_data
+
+        # Extract sequences and actions for scaling
+        train_sequences = [seq_cond for seq_cond, _ in train_data]
+        train_actions = [act_cond for _, act_cond in train_data]
+
+        # Initialize scalers
+        seq_scaler = StandardScaler()
+        act_scaler = StandardScaler()
+
+        # Fit scalers on training data
+        seq_scaler.fit(pd.concat(train_sequences))
+        act_scaler.fit(pd.concat(train_actions))
+
+        # Create datasets with fitted scalers
+        train_dataset = CustomDataset(train_data, seq_scaler=seq_scaler, act_scaler=act_scaler)
+        test_dataset = CustomDataset(test_data, seq_scaler=seq_scaler, act_scaler=act_scaler)
+
+        train_dataloader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True)
+        test_dataloader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False)
+
+
+
+
+
+
+
+
+
+
+
+        sequence_condition, action_condition = self.train_data[idx]
+        
+        # Convert DataFrames to Tensors
+        seq_tensor = torch.tensor(sequence_condition.values, dtype=torch.float32)
+        act_tensor = torch.tensor(action_condition.values, dtype=torch.float32)
+        
+        if self.seq_scaler is not None:
+            seq_tensor = torch.tensor(self.seq_scaler.transform(sequence_condition), dtype=torch.float32)
+        if self.act_scaler is not None:
+            act_tensor = torch.tensor(self.act_scaler.transform(action_condition), dtype=torch.float32)
+        
+        obs_dict = dict()
+        obs_dict['captured_frames'] = Image.open(img_path).convert("RGB")
+        obs_dict['colorImg'] = Image.open(img_path).convert("RGB")
+        obs_dict['depthScale'] = np.load(npy_path)
+
+        
+        torch_data = {
+            'obs': dict_apply(obs_dict, torch.from_numpy),
+            'action': torch.from_numpy(action_condition)
+        }
+        return torch_data
+        # return seq_tensor, act_tensor

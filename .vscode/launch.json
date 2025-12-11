@@ -35,6 +35,25 @@
             "env": {
                 "PYTHONUNBUFFERED": "1"
             }
+        },
+        {
+            "name": "Train robotic_arm",
+            "type": "python",
+            "python": "/root/anaconda3/envs/robodiff/bin/python",
+            "request": "launch",
+            "program": "${workspaceFolder}/train.py",
+            "console": "integratedTerminal",
+            "args": [
+                "--config-name=train_diffusion_unet_robotic_arm_image_workspace",
+                "task.dataset_path=data/pusht_real/real_pusht_20230105/"
+            ],
+            "cwd": "${workspaceFolder}",
+            "env": {
+                "PYTHONUNBUFFERED": "1"
+            }
         }
+
+
+        
     ]
 }

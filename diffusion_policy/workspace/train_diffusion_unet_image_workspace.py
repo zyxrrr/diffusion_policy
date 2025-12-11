@@ -12,7 +12,7 @@ import hydra
 import torch
 from omegaconf import OmegaConf
 import pathlib
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, random_split
 import copy
 import random
 import wandb
@@ -58,6 +58,29 @@ class TrainDiffusionUnetImageWorkspace(BaseWorkspace):
         self.global_step = 0
         self.epoch = 0
 
+    def split_train_test_dataset(dataset, test_ratio=0.2, random_seed=42):
+        """
+        将数据集划分为训练集和测试集
+        Args:
+            dataset (Dataset): 完整的数据集
+            test_ratio (float): 测试集比例，默认为0.2
+            random_seed (int): 随机种子，保证划分结果可复现
+        Returns:
+            train_dataset, test_dataset: 划分后的训练集和测试集
+        """
+        # 设置随机种子
+        torch.manual_seed(random_seed)
+        
+        # 计算训练集和测试集的大小
+        dataset_size = len(dataset)
+        test_size = int(dataset_size * test_ratio)
+        train_size = dataset_size - test_size
+        
+        # 随机划分数据集
+        train_dataset, test_dataset = random_split(dataset, [train_size, test_size])
+        
+        return train_dataset, test_dataset
+
     def run(self):
         cfg = copy.deepcopy(self.cfg)
 
@@ -69,15 +92,34 @@ class TrainDiffusionUnetImageWorkspace(BaseWorkspace):
                 self.load_checkpoint(path=lastest_ckpt_path)
 
         # configure dataset
-        dataset: BaseImageDataset
-        dataset = hydra.utils.instantiate(cfg.task.dataset)
-        assert isinstance(dataset, BaseImageDataset)
-        train_dataloader = DataLoader(dataset, **cfg.dataloader)
-        normalizer = dataset.get_normalizer()
+        if cfg.task.dataset['_target_'].split('.')[-1] == "RoboticArmImageDataset":
+            print("RoboticArmImageDataset")
+            # 2. 创建自定义数据集
+            # full_dataset = PklDataset(raw_data)
+            dataset: BaseImageDataset
+            dataset = hydra.utils.instantiate(cfg.task.dataset)
+            assert isinstance(dataset, BaseImageDataset)
+            
+            # 3. 划分训练集和测试集（测试集占20%）
+            train_dataset, val_dataset = split_train_test_dataset(dataset, test_ratio=0.2)
+            
+            train_dataloader = DataLoader(train_dataset, **cfg.dataloader)
+            # normalizer = dataset.get_normalizer()
 
-        # configure validation dataset
-        val_dataset = dataset.get_validation_dataset()
-        val_dataloader = DataLoader(val_dataset, **cfg.val_dataloader)
+            # configure validation dataset
+            # val_dataset = dataset.get_validation_dataset()
+            val_dataloader = DataLoader(val_dataset, **cfg.val_dataloader)
+            
+        else:            
+            dataset: BaseImageDataset
+            dataset = hydra.utils.instantiate(cfg.task.dataset)
+            assert isinstance(dataset, BaseImageDataset)
+            train_dataloader = DataLoader(dataset, **cfg.dataloader)
+            normalizer = dataset.get_normalizer()
+
+            # configure validation dataset
+            val_dataset = dataset.get_validation_dataset()
+            val_dataloader = DataLoader(val_dataset, **cfg.val_dataloader)
 
         self.model.set_normalizer(normalizer)
         if cfg.training.use_ema:
