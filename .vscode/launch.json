@@ -51,6 +51,19 @@
             "env": {
                 "PYTHONUNBUFFERED": "1"
             }
+        },
+        {
+            "name": "robot_data",
+            "type": "python",
+            "python": "/home/zyx/miniconda3/envs/vae/bin/python",
+            "request": "launch",
+            "program": "${workspaceFolder}/robot_arm_data.py",
+            "console": "integratedTerminal",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "env": {
+                "PYTHONUNBUFFERED": "1"
+            }
         }
 
 

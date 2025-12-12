@@ -63,8 +63,10 @@ class DataParser(object):
 
                 imu_data_path = os.path.abspath(os.path.join(root, "imuData.xlsx"))
                 socket_data_path = os.path.abspath(os.path.join(root, "socketData.xlsx"))
-                # imu_data_path = (os.path.join(root, "imuData.xlsx")).replace("\\", "/")
-                # socket_data_path = (os.path.join(root, "socketData.xlsx")).replace("\\", "/")
+                colorImg = os.listdir(root+"/colorImg")
+                captured_frames = os.listdir(root+"/captured_frames")
+                depthScale = os.listdir(root+"/depthScale")
+                
 
                 self.datas.append(
                     {
@@ -89,6 +91,18 @@ class DataParser(object):
             imu = imu.drop_duplicates(subset=["time", "collection_time"], keep="first")
             socket = socket.drop_duplicates(subset=["time"], keep="first")
 
+            colorImg = os.listdir(img_path+"/colorImg")
+            captured_frames = os.listdir(img_path+"/captured_frames")
+            depthScale = os.listdir(img_path+"/depthScale")
+            colorImg = [item.replace(".png", "") for item in colorImg]
+            captured_frames = [item.replace(".jpg", "") for item in captured_frames]
+            depthScale = [item.replace(".npy", "") for item in depthScale]
+            colorImg_time = pd.to_datetime(colorImg, format="%Y%m%d-%H%M%S-%f")
+            captured_frames_time = pd.to_datetime(captured_frames, format="%Y%m%d-%H%M%S-%f")
+            depthScale_time = pd.to_datetime(depthScale, format="%Y%m%d-%H%M%S-%f")
+
+
+
             print("IMU 1 cnt: ", sum(imu["IMU"] == 1), "IMU 2 cnt: ", sum(imu["IMU"] == 2))
             if (sum(imu["IMU"] == 1) > sum(imu["IMU"] == 2)):
                 rows_to_drop = imu[imu["IMU"] == 2].index
@@ -108,30 +122,54 @@ class DataParser(object):
             imu_end_time = imu['time'].max()
             socket_start_time = socket['time'].min()
             socket_end_time = socket['time'].max()
-            start_time = max(imu_start_time, socket_start_time)
-            end_time = min(imu_end_time, socket_end_time)
+            colorImg_sta = colorImg_time.min()
+            colorImg_end = colorImg_time.max()
+            captured_frames_sta = captured_frames_time.min()
+            captured_frames_end = captured_frames_time.max()
+            depthScale_sta = depthScale_time.min()
+            depthScale_end = depthScale_time.max()
+
+            start_time = max(imu_start_time, socket_start_time, captured_frames_sta, colorImg_sta, depthScale_sta)
+            end_time = min(imu_end_time, socket_end_time, colorImg_end, captured_frames_end, depthScale_end)
 
             # 生成完整的时间序列
-            all_dates = pd.date_range(start=start_time, end=end_time, freq='10ms')
+            imu_times_all = pd.date_range(start=imu_start_time, end=imu_end_time, freq='10ms')
+            socket_times_all = pd.date_range(start=socket_start_time, end=socket_end_time, freq='10ms')
+            all_dates_last = pd.date_range(start=start_time, end=end_time, freq='100ms')
 
             imu = imu.set_index("time")
-            imu = imu.reindex(all_dates)
-            # imu['time'] = imu['time'].interpolate(method='linear')
-
+            imu = imu.reindex(imu_times_all)
             imu = imu.interpolate(method='linear')
 
-            # imu = imu.set_index("time")
             socket = socket.set_index("time")
+            socket = socket.reindex(socket_times_all)
+            socket = socket.interpolate(method='linear')
+
+            imu = imu.reindex(all_dates_last)
+            socket = socket.reindex(all_dates_last)
+
 
             imu = imu.drop(columns=["collection_time"], errors="ignore")
             # socket = socket.drop(columns=["pitch", "yaw"], errors="ignore")
             imu_cp = imu.copy()
             socket_reidx = socket.reindex(imu_cp.index, method="nearest", tolerance="10ms")
-            imu_cp = imu_cp.join(
-                socket_reidx, how="left"
-            )  # 左连接，保留 a.csv 所有行
+            imu_cp = imu_cp.join(socket_reidx, how="left")
+
+
+            colorImg_idx = colorImg_time.reindex(all_dates_last, method="nearest", tolerance="100ms")[1]
+            captured_frames_idx = captured_frames_time.reindex(all_dates_last, method="nearest", tolerance="100ms")[1]
+            depthScale_idx = depthScale_time.reindex(all_dates_last, method="nearest", tolerance="100ms")[1]
+            colorImg_ = colorImg_time[colorImg_idx]
+            captured_ = captured_frames_time[captured_frames_idx]
+            depthScale_ = depthScale_time[depthScale_idx]
+            imu_cp.insert(loc=1, column="color", value=(colorImg_.strftime("%Y%m%d-%H%M%S-%f")))
+            imu_cp.insert(loc=1, column="captured", value=(captured_.strftime("%Y%m%d-%H%M%S-%f")))
+            imu_cp.insert(loc=1, column="depth", value=(depthScale_.strftime("%Y%m%d-%H%M%S-%f")))
+
             merged_df = imu_cp.reset_index()
             print(merged_df.columns)
+            if (merged_df.isna().any().any()):
+                print(f"path {img_path} has nan data")
             return merged_df
 
         def _get_row_by_id(df, target_id):
@@ -181,9 +219,7 @@ class DataParser(object):
         # volunteer_df = pd.read_csv(self.volunteer_info_path)
         max_len = 0
         for i, data in enumerate(self.datas):
-            merged_df_reset = _merge_imu_and_socket(
-                data["imu_data_path"], data["socket_data_path"], data["img_path"]
-            )
+            merged_df_reset = _merge_imu_and_socket(data["imu_data_path"], data["socket_data_path"], data["img_path"])
             # volunteer_info = _get_row_by_id(volunteer_df, data["volunteer_indx"])
             # # self.datas[i]['merged_df_reset'] = merged_df_reset
 
@@ -238,6 +274,9 @@ class DataParser(object):
             one_hot_cols = merged_df_reset.apply(_set_onehot, axis=1)
             merged_df_reset[['motion_one_hot_0', 'motion_one_hot_1', 'motion_one_hot_2', 'motion_one_hot_3']] = one_hot_cols
 
+            captured = merged_df_reset["captured"]
+            color = merged_df_reset["color"]
+            depth = merged_df_reset["depth"]
             merged_df_reset = merged_df_reset.apply(pd.to_numeric, errors='coerce').astype('float64')
 
             merged_df_reset_ = merged_df_reset.interpolate(method='linear')
@@ -246,7 +285,7 @@ class DataParser(object):
             merged_df_reset = merged_df_reset.bfill()
 
             merged_df_reset = _pad_or_truncate_df(merged_df_reset)
-            self.parsed_seqs.append((merged_df_reset[self.condition_cols], merged_df_reset[self.generated_cols], data["img_path"]))
+            self.parsed_seqs.append((merged_df_reset[self.condition_cols], merged_df_reset[self.generated_cols], data["img_path"], captured, color, depth))
 
 
     def dump(self, pkl_path):
