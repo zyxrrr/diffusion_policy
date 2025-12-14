@@ -58,7 +58,7 @@ class TrainDiffusionUnetImageWorkspace(BaseWorkspace):
         self.global_step = 0
         self.epoch = 0
 
-    def split_train_test_dataset(dataset, test_ratio=0.2, random_seed=42):
+    def split_train_test_dataset(self, dataset, test_ratio=0.2, random_seed=42):
         """
         将数据集划分为训练集和测试集
         Args:
@@ -101,10 +101,10 @@ class TrainDiffusionUnetImageWorkspace(BaseWorkspace):
             assert isinstance(dataset, BaseImageDataset)
             
             # 3. 划分训练集和测试集（测试集占20%）
-            train_dataset, val_dataset = split_train_test_dataset(dataset, test_ratio=0.2)
+            train_dataset, val_dataset = self.split_train_test_dataset(dataset, test_ratio=0.2)
             
             train_dataloader = DataLoader(train_dataset, **cfg.dataloader)
-            # normalizer = dataset.get_normalizer()
+            normalizer = dataset.get_normalizer()
 
             # configure validation dataset
             # val_dataset = dataset.get_validation_dataset()

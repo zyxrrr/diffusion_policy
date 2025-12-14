@@ -1,31 +1,22 @@
-name: real_image
+name: robot_arm
 
 image_shape: [3, 240, 320]
-dataset_path: data/robotic_arm/1p
+dataset_path: data/humanmotion/
 
 shape_meta: &shape_meta
   # acceptable types: rgb, low_dim
   obs:
-    # camera_0:
-    #   shape: ${task.image_shape}
-    #   type: rgb
-    camera_1:
-      shape: ${task.image_shape}
+    captured:
+      shape: [3, 480, 640]
       type: rgb
-    # camera_2:
-    #   shape: ${task.image_shape}
-    #   type: rgb
-    camera_3:
-      shape: ${task.image_shape}
+    color:
+      shape: [3, 270, 480]
       type: rgb
-    # camera_4:
-    #   shape: ${task.image_shape}
-    #   type: rgb
-    robot_eef_pose:
-      shape: [2]
-      type: low_dim
+    depth:
+      shape: [3, 270, 480]
+      type: rgb
   action: 
-    shape: [2]
+    shape: [36]
 
 env_runner:
   _target_: diffusion_policy.env_runner.real_pusht_image_runner.RealPushTImageRunner

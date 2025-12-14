@@ -45,7 +45,7 @@
             "console": "integratedTerminal",
             "args": [
                 "--config-name=train_diffusion_unet_robotic_arm_image_workspace",
-                "task.dataset_path=data/pusht_real/real_pusht_20230105/"
+                "task.dataset_path=data/humanmotion/dataframes_list.pkl"
             ],
             "cwd": "${workspaceFolder}",
             "env": {
@@ -55,7 +55,8 @@
         {
             "name": "robot_data",
             "type": "python",
-            "python": "/home/zyx/miniconda3/envs/vae/bin/python",
+            "python": "/root/anaconda3/envs/robodiff/bin/python",
+            // "python": "/home/zyx/miniconda3/envs/vae/bin/python",
             "request": "launch",
             "program": "${workspaceFolder}/robot_arm_data.py",
             "console": "integratedTerminal",

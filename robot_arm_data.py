@@ -2,9 +2,9 @@ import os
 import re
 import ast
 import pandas as pd
+import numpy as np
 import pickle
-
-
+from PIL import Image
 
 class DataParser(object):
     def __init__(self, data_dir, volunteer_info_path):
@@ -58,9 +58,10 @@ class DataParser(object):
 
                 # assert 'imuData.csv' in files and 'socketData.csv' in files
                 if not ("imuData.xlsx" in files and "socketData.xlsx" in files):
-                    print(f"invalid root={root}")
+                    # print(f"invalid root={root}")
                     continue
 
+                print(f"valid path={root}")
                 imu_data_path = os.path.abspath(os.path.join(root, "imuData.xlsx"))
                 socket_data_path = os.path.abspath(os.path.join(root, "socketData.xlsx"))
                 colorImg = os.listdir(root+"/colorImg")
@@ -103,7 +104,7 @@ class DataParser(object):
 
 
 
-            print("IMU 1 cnt: ", sum(imu["IMU"] == 1), "IMU 2 cnt: ", sum(imu["IMU"] == 2))
+            # print("IMU 1 cnt: ", sum(imu["IMU"] == 1), "IMU 2 cnt: ", sum(imu["IMU"] == 2))
             if (sum(imu["IMU"] == 1) > sum(imu["IMU"] == 2)):
                 rows_to_drop = imu[imu["IMU"] == 2].index
                 imu = imu.drop(rows_to_drop)
@@ -167,9 +168,7 @@ class DataParser(object):
             imu_cp.insert(loc=1, column="depth", value=(depthScale_.strftime("%Y%m%d-%H%M%S-%f")))
 
             merged_df = imu_cp.reset_index()
-            print(merged_df.columns)
-            if (merged_df.isna().any().any()):
-                print(f"path {img_path} has nan data")
+            # print(merged_df.columns)
             return merged_df
 
         def _get_row_by_id(df, target_id):
@@ -220,6 +219,9 @@ class DataParser(object):
         max_len = 0
         for i, data in enumerate(self.datas):
             merged_df_reset = _merge_imu_and_socket(data["imu_data_path"], data["socket_data_path"], data["img_path"])
+            if (merged_df_reset.isna().any().any()):
+                print(f"path {data['img_path']} has nan data")
+                continue
             # volunteer_info = _get_row_by_id(volunteer_df, data["volunteer_indx"])
             # # self.datas[i]['merged_df_reset'] = merged_df_reset
 
@@ -284,8 +286,26 @@ class DataParser(object):
             merged_df_reset = merged_df_reset_.ffill()
             merged_df_reset = merged_df_reset.bfill()
 
-            merged_df_reset = _pad_or_truncate_df(merged_df_reset)
-            self.parsed_seqs.append((merged_df_reset[self.condition_cols], merged_df_reset[self.generated_cols], data["img_path"], captured, color, depth))
+            merged_df_reset = _pad_or_truncate_df(merged_df_reset, 32)
+            nobs = 2
+            
+            data_list = []
+            for i in range(nobs):
+                item = np.load(data["img_path"] + "/depthScale/" + depth[i][:-3] + ".npy")
+                data_list.append(item)
+            depth_data = np.array(data_list)
+            data_list = []
+            for i in range(nobs):
+                item = Image.open(data["img_path"] + "/captured_frames/" + captured[i][:-3] + ".jpg").convert('RGB')
+                data_list.append(np.array(item))
+            captured_data = np.array(data_list)
+            data_list = []
+            for i in range(nobs):
+                item = Image.open(data["img_path"] + "/colorImg/" + color[i][:-3] + ".png").convert('RGB')
+                data_list.append(np.array(item))
+            colorImg_data = np.array(data_list)
+            
+            self.parsed_seqs.append((merged_df_reset[self.condition_cols], merged_df_reset[self.generated_cols], data["img_path"], captured_data, colorImg_data, depth_data))
 
 
     def dump(self, pkl_path):
@@ -297,16 +317,24 @@ class DataParser(object):
         print(self.datas[10])
         print(f"len(self.datas)={len(self.datas)}")
 
+class DataReader(object):
+    def read_pkl(self, path):
+        with open(path, "rb") as f:
+            # 加载数据（返回的是原序列化的 Python 对象）
+            data = pickle.load(f)
+        
+        # 查看数据类型
+        print(f"数据类型：{type(data)}")
+        # print(f"数据内容：{data}")
+
 
 if __name__ == "__main__":
-    # imu = pd.read_excel("arm_data/imuData.xlsx")
-    # NI = pd.read_excel("arm_data/NIData.xlsx")
-    # socket = pd.read_excel("arm_data/socketData.xlsx")
-    # imu
-
-
+    # data_reader = DataReader()
+    # data_reader.read_pkl("dataframes_list.pkl")
+    
     data_parser = DataParser(
-        "/mnt/d/Prj/Ubuntu/AI/galaxy/diffusion_policy/data/HumanMotionData_processed", "./VolunteersInformationx.csv"
+        # "/mnt/d/Prj/Ubuntu/AI/galaxy/diffusion_policy/data/HumanMotionData_processed", "./VolunteersInformationx.csv"
+        "/root/zyx/diffusion_policy/data/humanmotion", "./VolunteersInformationx.csv"
     )
     data_parser.parse_datas()
     data_parser.dump('dataframes_list.pkl')
