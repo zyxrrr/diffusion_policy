@@ -13,7 +13,7 @@
                 "--config-name=image_pusht_diffusion_policy_cnn.yaml",
                 "training.seed=42",
                 "training.device=cuda:0",
-                "hydra.run.dir=data/outputs/${now:%Y.%m.%d}/${now:%H.%M.%S}_${name}_${task_name}"
+                "hydra.run.dir=data/outputs/pusht"
             ],
             "cwd": "${workspaceFolder}",
             "env": {
@@ -58,7 +58,7 @@
             "python": "/root/anaconda3/envs/robodiff/bin/python",
             // "python": "/home/zyx/miniconda3/envs/vae/bin/python",
             "request": "launch",
-            "program": "${workspaceFolder}/robot_arm_data.py",
+            "program": "${workspaceFolder}/tools/robot_arm_data.py",
             "console": "integratedTerminal",
             "args": [],
             "cwd": "${workspaceFolder}",

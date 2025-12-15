@@ -18,6 +18,7 @@ import random
 import wandb
 import tqdm
 import numpy as np
+import matplotlib.pyplot as plt
 import shutil
 from diffusion_policy.workspace.base_workspace import BaseWorkspace
 from diffusion_policy.policy.diffusion_unet_image_policy import DiffusionUnetImagePolicy
@@ -80,6 +81,44 @@ class TrainDiffusionUnetImageWorkspace(BaseWorkspace):
         train_dataset, test_dataset = random_split(dataset, [train_size, test_size])
         
         return train_dataset, test_dataset
+
+    def draw_gt_pred(self, gt, pred):
+        # -------------------------- 2. 设置图片保存路径 --------------------------
+        save_dir = "column_plots"  # 保存图片的目录名
+        if not os.path.exists(save_dir):
+            os.makedirs(save_dir)  # 如果目录不存在，创建目录
+        
+        # -------------------------- 3. 按列绘图并保存 --------------------------
+        # 遍历每一列（共36列，索引从0到35）
+        a = gt
+        b = pred
+        for col_idx in range(a.shape[1]):
+            # 获取第col_idx列的a和b数据
+            a_col = a[:, col_idx]
+            b_col = b[:, col_idx]
+        
+            # 创建画布（可设置大小，如figsize=(8, 6)）
+            plt.figure(figsize=(8, 6))
+        
+            # 绘制折线图：a列数据（蓝色，带标记）、b列数据（红色，带标记）
+            plt.plot(a_col.cpu(), label='gt', color='blue', marker='o', markersize=4, linestyle='-')
+            plt.plot(b_col.cpu(), label='pred', color='red', marker='s', markersize=4, linestyle='--')
+        
+            # 添加图表元素
+            plt.title(f'Column {col_idx + 1} Data Comparison', fontsize=14)  # 标题（列号从1开始）
+            plt.xlabel('Row Index', fontsize=12)  # x轴标签（行索引，0-31）
+            plt.ylabel('Value', fontsize=12)      # y轴标签（数据值）
+            plt.legend(loc='best')                # 图例（自动最优位置）
+            plt.grid(True, alpha=0.3)            # 网格（透明度0.3，更美观）
+        
+            # 保存图片：指定路径+文件名（如column_1.png），dpi=300保证清晰度，bbox_inches='tight'防止标题被裁剪
+            save_path = os.path.join(save_dir, f'column_{col_idx + 1}.png')
+            plt.savefig(save_path, dpi=300, bbox_inches='tight')
+        
+            # 关闭画布（释放内存，避免多图绘制时内存泄漏）
+            plt.close()
+        
+        print(f"所有图片已保存到 {os.path.abspath(save_dir)} 目录中")
 
     def run(self):
         cfg = copy.deepcopy(self.cfg)
@@ -294,6 +333,7 @@ class TrainDiffusionUnetImageWorkspace(BaseWorkspace):
                         pred_action = result['action_pred']
                         mse = torch.nn.functional.mse_loss(pred_action, gt_action)
                         step_log['train_action_mse_error'] = mse.item()
+                        self.draw_gt_pred(gt_action[0, ...], pred_action[0, ...])
                         del batch
                         del obs_dict
                         del gt_action

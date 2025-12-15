@@ -5,6 +5,7 @@ import pandas as pd
 import numpy as np
 import pickle
 from PIL import Image
+import matplotlib.pyplot as plt
 
 class DataParser(object):
     def __init__(self, data_dir, volunteer_info_path):
@@ -326,15 +327,52 @@ class DataReader(object):
         # 查看数据类型
         print(f"数据类型：{type(data)}")
         # print(f"数据内容：{data}")
+        for idx in range(len(data)):
+            self.draw_gt_pred(data[idx][2], data[idx][1])
+
+    def draw_gt_pred(self, path, gt):
+        # -------------------------- 2. 设置图片保存路径 --------------------------
+        save_dir = path + "/gt"  # 保存图片的目录名
+        if not os.path.exists(save_dir):
+            os.makedirs(save_dir)  # 如果目录不存在，创建目录
+        
+        # -------------------------- 3. 按列绘图并保存 --------------------------
+        # 遍历每一列（共36列，索引从0到35）
+        a = np.array(gt)
+        for col_idx in range(a.shape[1]):
+            # 获取第col_idx列的a和b数据
+            a_col = a[:, col_idx]
+        
+            # 创建画布（可设置大小，如figsize=(8, 6)）
+            plt.figure(figsize=(8, 6))
+        
+            # 绘制折线图：a列数据（蓝色，带标记）、b列数据（红色，带标记）
+            plt.plot(a_col, label='gt', color='blue', marker='o', markersize=4, linestyle='-')
+        
+            # 添加图表元素
+            plt.title(f'Column {col_idx + 1} Data Comparison', fontsize=14)  # 标题（列号从1开始）
+            plt.xlabel('Row Index', fontsize=12)  # x轴标签（行索引，0-31）
+            plt.ylabel('Value', fontsize=12)      # y轴标签（数据值）
+            plt.legend(loc='best')                # 图例（自动最优位置）
+            plt.grid(True, alpha=0.3)            # 网格（透明度0.3，更美观）
+        
+            # 保存图片：指定路径+文件名（如column_1.png），dpi=300保证清晰度，bbox_inches='tight'防止标题被裁剪
+            save_path = os.path.join(save_dir, f'column_{col_idx + 1}.png')
+            plt.savefig(save_path, dpi=300, bbox_inches='tight')
+        
+            # 关闭画布（释放内存，避免多图绘制时内存泄漏）
+            plt.close()
+        
+        print(f"所有图片已保存到 {os.path.abspath(save_dir)} 目录中")
 
 
 if __name__ == "__main__":
     # data_reader = DataReader()
-    # data_reader.read_pkl("dataframes_list.pkl")
+    # data_reader.read_pkl("data/humanmotion/dataframes_list.pkl")
     
     data_parser = DataParser(
         # "/mnt/d/Prj/Ubuntu/AI/galaxy/diffusion_policy/data/HumanMotionData_processed", "./VolunteersInformationx.csv"
         "/root/zyx/diffusion_policy/data/humanmotion", "./VolunteersInformationx.csv"
     )
     data_parser.parse_datas()
-    data_parser.dump('dataframes_list.pkl')
+    # data_parser.dump('dataframes_list.pkl')
