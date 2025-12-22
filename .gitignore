@@ -141,3 +141,5 @@ dmypy.json
 
 pusht.zip
 data/
+*.jpg
+*.png

@@ -84,7 +84,7 @@ class TrainDiffusionUnetImageWorkspace(BaseWorkspace):
 
     def draw_gt_pred(self, gt, pred):
         # -------------------------- 2. 设置图片保存路径 --------------------------
-        save_dir = "column_plots"  # 保存图片的目录名
+        save_dir = "data/pred_column_plots"  # 保存图片的目录名
         if not os.path.exists(save_dir):
             os.makedirs(save_dir)  # 如果目录不存在，创建目录
         
@@ -333,7 +333,7 @@ class TrainDiffusionUnetImageWorkspace(BaseWorkspace):
                         pred_action = result['action_pred']
                         mse = torch.nn.functional.mse_loss(pred_action, gt_action)
                         step_log['train_action_mse_error'] = mse.item()
-                        self.draw_gt_pred(gt_action[0, ...], pred_action[0, ...])
+                        # self.draw_gt_pred(gt_action[0, ...], pred_action[0, ...])
                         del batch
                         del obs_dict
                         del gt_action

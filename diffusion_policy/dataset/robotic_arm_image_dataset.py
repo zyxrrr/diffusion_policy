@@ -166,8 +166,12 @@ class RoboticArmImageDataset(BaseImageDataset):
         normalizer = LinearNormalizer()
 
         # action
+        action=np.empty((0, self.data_list[0][1].shape[1]))
+        for idx in range(len(self.data_list)):
+            action = np.concatenate([action, self.data_list[idx][1]], axis=0)
+            
         normalizer['action'] = SingleFieldLinearNormalizer.create_fit(
-            np.array(self.data_list[0][1]))
+            np.array(action))
         
         # # obs
         # for key in self.lowdim_keys:

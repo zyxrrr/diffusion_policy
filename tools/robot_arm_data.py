@@ -47,6 +47,9 @@ class DataParser(object):
         for root, dirs, files in os.walk(self.data_dir):
             if len(files) > 0:
                 motion = root.split("/")[-3]
+                postion = root.split("/")[-1]
+                if ("left_mid_ges" not in postion):
+                    continue
                 # seq_index_str = root.split("/")[-1]
                 # if "x" in seq_index_str:
                 #     # print(f'invalid seq_index_str in root {root}')
@@ -105,7 +108,7 @@ class DataParser(object):
 
 
 
-            # print("IMU 1 cnt: ", sum(imu["IMU"] == 1), "IMU 2 cnt: ", sum(imu["IMU"] == 2))
+            print(img_path + "   IMU 1 cnt: ", sum(imu["IMU"] == 1), "IMU 2 cnt: ", sum(imu["IMU"] == 2))
             if (sum(imu["IMU"] == 1) > sum(imu["IMU"] == 2)):
                 rows_to_drop = imu[imu["IMU"] == 2].index
                 imu = imu.drop(rows_to_drop)
@@ -137,7 +140,7 @@ class DataParser(object):
             # 生成完整的时间序列
             imu_times_all = pd.date_range(start=imu_start_time, end=imu_end_time, freq='10ms')
             socket_times_all = pd.date_range(start=socket_start_time, end=socket_end_time, freq='10ms')
-            all_dates_last = pd.date_range(start=start_time, end=end_time, freq='100ms')
+            all_dates_last = pd.date_range(start=start_time, end=end_time, freq='10ms')
 
             imu = imu.set_index("time")
             imu = imu.reindex(imu_times_all)
@@ -164,9 +167,21 @@ class DataParser(object):
             colorImg_ = colorImg_time[colorImg_idx]
             captured_ = captured_frames_time[captured_frames_idx]
             depthScale_ = depthScale_time[depthScale_idx]
-            imu_cp.insert(loc=1, column="color", value=(colorImg_.strftime("%Y%m%d-%H%M%S-%f")))
-            imu_cp.insert(loc=1, column="captured", value=(captured_.strftime("%Y%m%d-%H%M%S-%f")))
-            imu_cp.insert(loc=1, column="depth", value=(depthScale_.strftime("%Y%m%d-%H%M%S-%f")))
+
+
+            colorImg_ = colorImg_.strftime("%Y%m%d-%H%M%S-%f")
+            captured_ = captured_.strftime("%Y%m%d-%H%M%S-%f")
+            depthScale_ = depthScale_.strftime("%Y%m%d-%H%M%S-%f")
+            nat_pad_index = pd.DatetimeIndex([pd.NaT] * (len(imu_cp) - len(colorImg_)))
+            colorImg_.append(nat_pad_index)
+            nat_pad_index = pd.DatetimeIndex([pd.NaT] * (len(imu_cp) - len(captured_)))
+            captured_.append(nat_pad_index)
+            nat_pad_index = pd.DatetimeIndex([pd.NaT] * (len(imu_cp) - len(depthScale_)))
+            depthScale_.append(nat_pad_index)
+
+            imu_cp.insert(loc=1, column="color", value=(colorImg_))
+            imu_cp.insert(loc=1, column="captured", value=(captured_))
+            imu_cp.insert(loc=1, column="depth", value=(depthScale_))
 
             merged_df = imu_cp.reset_index()
             # print(merged_df.columns)
@@ -287,22 +302,26 @@ class DataParser(object):
             merged_df_reset = merged_df_reset_.ffill()
             merged_df_reset = merged_df_reset.bfill()
 
-            merged_df_reset = _pad_or_truncate_df(merged_df_reset, 32)
+            merged_df_reset = _pad_or_truncate_df(merged_df_reset, 512)
             nobs = 2
+            colorImg = os.listdir(data["img_path"]+"/colorImg")
+            captured_frames = os.listdir(data["img_path"]+"/captured_frames")
+            depthScale = os.listdir(data["img_path"]+"/depthScale")
+
             
             data_list = []
             for i in range(nobs):
-                item = np.load(data["img_path"] + "/depthScale/" + depth[i][:-3] + ".npy")
+                item = np.load(data["img_path"] + "/depthScale/" + depthScale[i])
                 data_list.append(item)
             depth_data = np.array(data_list)
             data_list = []
             for i in range(nobs):
-                item = Image.open(data["img_path"] + "/captured_frames/" + captured[i][:-3] + ".jpg").convert('RGB')
+                item = Image.open(data["img_path"] + "/captured_frames/" + captured_frames[i]).convert('RGB')
                 data_list.append(np.array(item))
             captured_data = np.array(data_list)
             data_list = []
             for i in range(nobs):
-                item = Image.open(data["img_path"] + "/colorImg/" + color[i][:-3] + ".png").convert('RGB')
+                item = Image.open(data["img_path"] + "/colorImg/" + colorImg[i]).convert('RGB')
                 data_list.append(np.array(item))
             colorImg_data = np.array(data_list)
             
@@ -368,11 +387,12 @@ class DataReader(object):
 
 if __name__ == "__main__":
     # data_reader = DataReader()
-    # data_reader.read_pkl("data/humanmotion/dataframes_list.pkl")
+    # data_reader.read_pkl("dataframes_list.pkl")
+    
     
     data_parser = DataParser(
         # "/mnt/d/Prj/Ubuntu/AI/galaxy/diffusion_policy/data/HumanMotionData_processed", "./VolunteersInformationx.csv"
         "/root/zyx/diffusion_policy/data/humanmotion", "./VolunteersInformationx.csv"
     )
     data_parser.parse_datas()
-    # data_parser.dump('dataframes_list.pkl')
+    data_parser.dump('dataframes_list.pkl')
