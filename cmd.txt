@@ -6,7 +6,12 @@ python train.py --config-dir=. --config-name=image_pusht_diffusion_policy_cnn.ya
 python train.py --config-name=train_diffusion_unet_real_image_workspace task.dataset_path=data/pusht_real/real_pusht_20230105/
 
 
+python train.py --config-name=train_diffusion_transformer_real_hybrid_workspace task.dataset_path=data/pusht_real/real_pusht_20230105/
+
+
 python train.py --config-name=train_diffusion_unet_robotic_arm_image_workspace task.dataset_path=data/humanmotion/dataframes_list.pkl
+
+python train.py --config-name=train_diffusion_transformer_robotic_arm_workspace task.dataset_path=data/humanmotion/dataframes_list.pkl
 
 
 

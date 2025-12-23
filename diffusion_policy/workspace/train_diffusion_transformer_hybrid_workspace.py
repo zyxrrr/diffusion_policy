@@ -12,12 +12,13 @@ import hydra
 import torch
 from omegaconf import OmegaConf
 import pathlib
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, random_split
 import copy
 import random
 import wandb
 import tqdm
 import numpy as np
+import matplotlib.pyplot as plt
 import shutil
 from diffusion_policy.workspace.base_workspace import BaseWorkspace
 from diffusion_policy.policy.diffusion_transformer_hybrid_image_policy import DiffusionTransformerHybridImagePolicy
@@ -57,6 +58,67 @@ class TrainDiffusionTransformerHybridWorkspace(BaseWorkspace):
         self.global_step = 0
         self.epoch = 0
 
+    def split_train_test_dataset(self, dataset, test_ratio=0.2, random_seed=42):
+        """
+        将数据集划分为训练集和测试集
+        Args:
+            dataset (Dataset): 完整的数据集
+            test_ratio (float): 测试集比例，默认为0.2
+            random_seed (int): 随机种子，保证划分结果可复现
+        Returns:
+            train_dataset, test_dataset: 划分后的训练集和测试集
+        """
+        # 设置随机种子
+        torch.manual_seed(random_seed)
+        
+        # 计算训练集和测试集的大小
+        dataset_size = len(dataset)
+        test_size = int(dataset_size * test_ratio)
+        train_size = dataset_size - test_size
+        
+        # 随机划分数据集
+        train_dataset, test_dataset = random_split(dataset, [train_size, test_size])
+        
+        return train_dataset, test_dataset
+
+    def draw_gt_pred(self, gt, pred):
+        # -------------------------- 2. 设置图片保存路径 --------------------------
+        save_dir = "data/pred_column_plots"  # 保存图片的目录名
+        if not os.path.exists(save_dir):
+            os.makedirs(save_dir)  # 如果目录不存在，创建目录
+        
+        # -------------------------- 3. 按列绘图并保存 --------------------------
+        # 遍历每一列（共36列，索引从0到35）
+        a = gt
+        b = pred
+        for col_idx in range(a.shape[1]):
+            # 获取第col_idx列的a和b数据
+            a_col = a[:, col_idx]
+            b_col = b[:, col_idx]
+        
+            # 创建画布（可设置大小，如figsize=(8, 6)）
+            plt.figure(figsize=(8, 6))
+        
+            # 绘制折线图：a列数据（蓝色，带标记）、b列数据（红色，带标记）
+            plt.plot(a_col.cpu(), label='gt', color='blue', marker='o', markersize=4, linestyle='-')
+            plt.plot(b_col.cpu(), label='pred', color='red', marker='s', markersize=4, linestyle='--')
+        
+            # 添加图表元素
+            plt.title(f'Column {col_idx + 1} Data Comparison', fontsize=14)  # 标题（列号从1开始）
+            plt.xlabel('Row Index', fontsize=12)  # x轴标签（行索引，0-31）
+            plt.ylabel('Value', fontsize=12)      # y轴标签（数据值）
+            plt.legend(loc='best')                # 图例（自动最优位置）
+            plt.grid(True, alpha=0.3)            # 网格（透明度0.3，更美观）
+        
+            # 保存图片：指定路径+文件名（如column_1.png），dpi=300保证清晰度，bbox_inches='tight'防止标题被裁剪
+            save_path = os.path.join(save_dir, f'column_{col_idx + 1}.png')
+            plt.savefig(save_path, dpi=300, bbox_inches='tight')
+        
+            # 关闭画布（释放内存，避免多图绘制时内存泄漏）
+            plt.close()
+        
+        print(f"所有图片已保存到 {os.path.abspath(save_dir)} 目录中")
+
     def run(self):
         cfg = copy.deepcopy(self.cfg)
 
@@ -68,15 +130,33 @@ class TrainDiffusionTransformerHybridWorkspace(BaseWorkspace):
                 self.load_checkpoint(path=lastest_ckpt_path)
 
         # configure dataset
-        dataset: BaseImageDataset
-        dataset = hydra.utils.instantiate(cfg.task.dataset)
-        assert isinstance(dataset, BaseImageDataset)
-        train_dataloader = DataLoader(dataset, **cfg.dataloader)
-        normalizer = dataset.get_normalizer()
+        if cfg.task.dataset['_target_'].split('.')[-1] == "RoboticArmImageDataset":
+            print("RoboticArmImageDataset")
+            # 2. 创建自定义数据集
+            # full_dataset = PklDataset(raw_data)
+            dataset: BaseImageDataset
+            dataset = hydra.utils.instantiate(cfg.task.dataset)
+            assert isinstance(dataset, BaseImageDataset)
+            
+            # 3. 划分训练集和测试集（测试集占20%）
+            train_dataset, val_dataset = self.split_train_test_dataset(dataset, test_ratio=0.2)
+            
+            train_dataloader = DataLoader(train_dataset, **cfg.dataloader)
+            normalizer = dataset.get_normalizer()
 
-        # configure validation dataset
-        val_dataset = dataset.get_validation_dataset()
-        val_dataloader = DataLoader(val_dataset, **cfg.val_dataloader)
+            # configure validation dataset
+            # val_dataset = dataset.get_validation_dataset()
+            val_dataloader = DataLoader(val_dataset, **cfg.val_dataloader)
+        else:
+            dataset: BaseImageDataset
+            dataset = hydra.utils.instantiate(cfg.task.dataset)
+            assert isinstance(dataset, BaseImageDataset)
+            train_dataloader = DataLoader(dataset, **cfg.dataloader)
+            normalizer = dataset.get_normalizer()
+
+            # configure validation dataset
+            val_dataset = dataset.get_validation_dataset()
+            val_dataloader = DataLoader(val_dataset, **cfg.val_dataloader)
 
         self.model.set_normalizer(normalizer)
         if cfg.training.use_ema:
@@ -110,16 +190,17 @@ class TrainDiffusionTransformerHybridWorkspace(BaseWorkspace):
         assert isinstance(env_runner, BaseImageRunner)
 
         # configure logging
-        wandb_run = wandb.init(
-            dir=str(self.output_dir),
-            config=OmegaConf.to_container(cfg, resolve=True),
-            **cfg.logging
-        )
-        wandb.config.update(
-            {
-                "output_dir": self.output_dir,
-            }
-        )
+        if cfg.use_wandb:
+            wandb_run = wandb.init(
+                dir=str(self.output_dir),
+                config=OmegaConf.to_container(cfg, resolve=True),
+                **cfg.logging
+            )
+            wandb.config.update(
+                {
+                    "output_dir": self.output_dir,
+                }
+            )
 
         # configure checkpoint
         topk_manager = TopKCheckpointManager(
@@ -190,7 +271,8 @@ class TrainDiffusionTransformerHybridWorkspace(BaseWorkspace):
                         is_last_batch = (batch_idx == (len(train_dataloader)-1))
                         if not is_last_batch:
                             # log of last step is combined with validation and rollout
-                            wandb_run.log(step_log, step=self.global_step)
+                            if cfg.use_wandb:
+                                wandb_run.log(step_log, step=self.global_step)
                             json_logger.log(step_log)
                             self.global_step += 1
 
@@ -243,6 +325,7 @@ class TrainDiffusionTransformerHybridWorkspace(BaseWorkspace):
                         
                         result = policy.predict_action(obs_dict)
                         pred_action = result['action_pred']
+                        self.draw_gt_pred(gt_action[0, ...], pred_action[0, ...])
                         mse = torch.nn.functional.mse_loss(pred_action, gt_action)
                         step_log['train_action_mse_error'] = mse.item()
                         del batch
@@ -278,7 +361,8 @@ class TrainDiffusionTransformerHybridWorkspace(BaseWorkspace):
 
                 # end of epoch
                 # log of last step is combined with validation and rollout
-                wandb_run.log(step_log, step=self.global_step)
+                if cfg.use_wandb:
+                    wandb_run.log(step_log, step=self.global_step)
                 json_logger.log(step_log)
                 self.global_step += 1
                 self.epoch += 1

@@ -37,6 +37,22 @@
             }
         },
         {
+            "name": "Train tranform real_pusht",
+            "type": "python",
+            "python": "/root/anaconda3/envs/robodiff/bin/python",
+            "request": "launch",
+            "program": "${workspaceFolder}/train.py",
+            "console": "integratedTerminal",
+            "args": [
+                "--config-name=train_diffusion_transformer_real_hybrid_obs_resnet_workspace",
+                "task.dataset_path=data/pusht_real/real_pusht_20230105/"
+            ],
+            "cwd": "${workspaceFolder}",
+            "env": {
+                "PYTHONUNBUFFERED": "1"
+            }
+        },
+        {
             "name": "Train robotic_arm",
             "type": "python",
             "python": "/root/anaconda3/envs/robodiff/bin/python",
@@ -45,6 +61,22 @@
             "console": "integratedTerminal",
             "args": [
                 "--config-name=train_diffusion_unet_robotic_arm_image_workspace",
+                "task.dataset_path=data/humanmotion/dataframes_list.pkl"
+            ],
+            "cwd": "${workspaceFolder}",
+            "env": {
+                "PYTHONUNBUFFERED": "1"
+            }
+        },
+        {
+            "name": "Train tranform robotic_arm",
+            "type": "python",
+            "python": "/root/anaconda3/envs/robodiff/bin/python",
+            "request": "launch",
+            "program": "${workspaceFolder}/train.py",
+            "console": "integratedTerminal",
+            "args": [
+                "--config-name=train_diffusion_transformer_robotic_arm_workspace",
                 "task.dataset_path=data/humanmotion/dataframes_list.pkl"
             ],
             "cwd": "${workspaceFolder}",
@@ -66,8 +98,5 @@
                 "PYTHONUNBUFFERED": "1"
             }
         }
-
-
-        
     ]
 }
