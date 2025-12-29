@@ -117,7 +117,7 @@ class TrainDiffusionTransformerHybridWorkspace(BaseWorkspace):
             # 关闭画布（释放内存，避免多图绘制时内存泄漏）
             plt.close()
         
-        print(f"所有图片已保存到 {os.path.abspath(save_dir)} 目录中")
+        # print(f"所有图片已保存到 {os.path.abspath(save_dir)} 目录中")
 
     def run(self):
         cfg = copy.deepcopy(self.cfg)

@@ -8,11 +8,13 @@ from PIL import Image
 import matplotlib.pyplot as plt
 
 class DataParser(object):
-    def __init__(self, data_dir, volunteer_info_path):
+    def __init__(self, data_dir, volunteer_info_path, target_length, nobs, imu_id = 1):
         self.data_dir = data_dir
         self.datas = []
         self.parsed_seqs = []
         self.volunteer_info_path = volunteer_info_path
+        self.target_length = target_length
+        self.nobs = nobs
         self.init_datas()
     
         self.condition_cols = [  
@@ -115,6 +117,8 @@ class DataParser(object):
             else:
                 rows_to_drop = imu[imu["IMU"] == 1].index
                 imu = imu.drop(rows_to_drop)
+                print("drop IMU 2 datas")
+                return None
 
             imu.columns = imu.columns.str.replace(" ", "", regex=False)
             # imu = _split_col(imu, "Acceleration")
@@ -141,6 +145,7 @@ class DataParser(object):
             imu_times_all = pd.date_range(start=imu_start_time, end=imu_end_time, freq='10ms')
             socket_times_all = pd.date_range(start=socket_start_time, end=socket_end_time, freq='10ms')
             all_dates_last = pd.date_range(start=start_time, end=end_time, freq='10ms')
+            all_dates_last = pd.date_range(start=start_time, end=end_time, freq='100ms')
 
             imu = imu.set_index("time")
             imu = imu.reindex(imu_times_all)
@@ -235,6 +240,8 @@ class DataParser(object):
         max_len = 0
         for i, data in enumerate(self.datas):
             merged_df_reset = _merge_imu_and_socket(data["imu_data_path"], data["socket_data_path"], data["img_path"])
+            if merged_df_reset is None:
+                continue
             if (merged_df_reset.isna().any().any()):
                 print(f"path {data['img_path']} has nan data")
                 continue
@@ -302,26 +309,39 @@ class DataParser(object):
             merged_df_reset = merged_df_reset_.ffill()
             merged_df_reset = merged_df_reset.bfill()
 
-            merged_df_reset = _pad_or_truncate_df(merged_df_reset, 512)
-            nobs = 2
+            merged_df_reset = _pad_or_truncate_df(merged_df_reset, self.target_length)
+            captured = _pad_or_truncate_df(captured, self.target_length)
+            color = _pad_or_truncate_df(color, self.target_length)
+            depth = _pad_or_truncate_df(depth, self.target_length)
+
+            nobs = self.nobs
             colorImg = os.listdir(data["img_path"]+"/colorImg")
             captured_frames = os.listdir(data["img_path"]+"/captured_frames")
             depthScale = os.listdir(data["img_path"]+"/depthScale")
 
-            
+            use_img_sample = 1
             data_list = []
             for i in range(nobs):
-                item = np.load(data["img_path"] + "/depthScale/" + depthScale[i])
+                if use_img_sample == 1:
+                    item = np.load(data["img_path"] + "/depthScale/" + depth[i][:-3] + ".npy")
+                else:
+                    item = np.load(data["img_path"] + "/depthScale/" + depthScale[i])
                 data_list.append(item)
             depth_data = np.array(data_list)
             data_list = []
             for i in range(nobs):
-                item = Image.open(data["img_path"] + "/captured_frames/" + captured_frames[i]).convert('RGB')
+                if use_img_sample == 1:
+                    item = Image.open(data["img_path"] + "/captured_frames/" + captured[i][:-3] + ".jpg").convert('RGB')
+                else:
+                    item = Image.open(data["img_path"] + "/captured_frames/" + captured_frames[i]).convert('RGB')
                 data_list.append(np.array(item))
             captured_data = np.array(data_list)
             data_list = []
             for i in range(nobs):
-                item = Image.open(data["img_path"] + "/colorImg/" + colorImg[i]).convert('RGB')
+                if use_img_sample == 1:
+                    item = Image.open(data["img_path"] + "/colorImg/" + color[i][:-3] + ".png").convert('RGB')
+                else:
+                    item = Image.open(data["img_path"] + "/colorImg/" + colorImg[i]).convert('RGB')
                 data_list.append(np.array(item))
             colorImg_data = np.array(data_list)
             
@@ -330,6 +350,7 @@ class DataParser(object):
 
     def dump(self, pkl_path):
         self.parsed_seqs[0][1]["AccelerationX"]
+        print(f"data len:{len(self.parsed_seqs)}")
         with open(pkl_path, 'wb') as f:
             pickle.dump(self.parsed_seqs, f)
 
@@ -387,12 +408,12 @@ class DataReader(object):
 
 if __name__ == "__main__":
     # data_reader = DataReader()
-    # data_reader.read_pkl("dataframes_list.pkl")
+    # data_reader.read_pkl("data/humanmotion/dataframes_list.pkl")
     
     
     data_parser = DataParser(
-        # "/mnt/d/Prj/Ubuntu/AI/galaxy/diffusion_policy/data/HumanMotionData_processed", "./VolunteersInformationx.csv"
-        "/root/zyx/diffusion_policy/data/humanmotion", "./VolunteersInformationx.csv"
+        # "/mnt/d/Prj/Ubuntu/AI/galaxy/diffusion_policy/data/HumanMotionData_processed", "./VolunteersInformationx.csv", 64, 8
+        "/root/zyx/diffusion_policy/data/humanmotion", "./VolunteersInformationx.csv", 64, 64
     )
     data_parser.parse_datas()
-    data_parser.dump('dataframes_list.pkl')
+    data_parser.dump('data/humanmotion/dataframes_list.pkl')
